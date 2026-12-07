@@ -84,42 +84,51 @@ def normalize_vk_group_id(group_id):
     return group_id if group_id.startswith("-") else f"-{group_id}"
 
 
+
 def publish_vk_post(token, group_id, text):
     token = normalize_env_value(token)
     group_id = normalize_env_value(group_id)
 
     if not token or not group_id:
-        print("Пропущено: Переменные группы ВК не настроены.")
+        print("VK: токен или ID группы не настроен.")
         return False
 
-    owner_id = normalize_vk_group_id(group_id)
-    params = {
-        "owner_id": owner_id,
-        "from_group": 1,
-        "message": text,
-        "access_token": token,
-        "v": "5.131",
-    }
-
     try:
-        response = requests.post("https://api.vk.ru/method/wall.post", data=params, headers=HEADERS, timeout=10)
+        group_id = abs(int(normalize_vk_group_id(group_id)))
+
+        params = {
+            "owner_id": -group_id,
+            "from_group": 1,
+            "message": text,
+            "access_token": token,
+            "v": "5.199",
+        }
+
+        response = requests.post(
+            "https://api.vk.ru/method/wall.post",
+            data=params,
+            headers=HEADERS,
+            timeout=15
+        )
+
         data = response.json()
 
         if "response" in data:
-            print(f"Успешно опубликовано в группе ВК {owner_id}!")
+            print(f"Успешно опубликовано! ID записи: {data['response']['post_id']}")
             return True
 
-        if "error" in data:
-            print(f"Ошибка VK API в группе {owner_id}:", data["error"])
-            return False
-
-        print(f"Неизвестный ответ VK API в группе {owner_id}:", data)
-        return False
-    except requests.RequestException as e:
-        print(f"Ошибка сети (Группа ВК {owner_id}):", e)
+        error = data.get("error", {})
+        print(
+            f"VK API Error {error.get('error_code')}: "
+            f"{error.get('error_msg')}"
+        )
         return False
 
+    except (requests.RequestException, ValueError) as e:
+        print("Ошибка публикации VK:", e)
+        return False
 
+
 def run_telegram_targets(targets):
     for target in targets:
         send_telegram_message(target.get("token"), target.get("chat_id"), POST_TEXT)
